@@ -1,0 +1,180 @@
+// Velocodex configuration package (pkg:config).
+// Loads .env and simple TOML files into a typed Config map.
+// Import: import "pkg:config" as config
+
+import "std:str" as strm
+
+struct Config:
+    keys: [Str]
+    vals: [Str]
+
+dfn new() -> Config:
+    return Config(make_array(0, ""), make_array(0, ""))
+
+dfn _find(c: Config, key: Str) -> Int:
+    var i = 0
+    while i < len(c.keys):
+        if c.keys[i] == key:
+            return i
+        i = i + 1
+    return 0 - 1
+
+dfn set(c: Config, key: Str, value: Str) -> Unit:
+    var at = _find(c, key)
+    if at >= 0:
+        c.vals[at] = value
+        return
+    push(c.keys, key)
+    push(c.vals, value)
+    return
+
+dfn has(c: Config, key: Str) -> Bool:
+    return _find(c, key) >= 0
+
+dfn get(c: Config, key: Str, def: Str) -> Str:
+    var at = _find(c, key)
+    if at < 0:
+        return def
+    return c.vals[at]
+
+dfn get_int(c: Config, key: Str, def: Int) -> Int:
+    if not has(c, key):
+        return def
+    var s = get(c, key, "")
+    if len(s) == 0:
+        return def
+    return int(s)
+
+dfn get_float(c: Config, key: Str, def: Float) -> Float:
+    if not has(c, key):
+        return def
+    var s = get(c, key, "")
+    if len(s) == 0:
+        return def
+    return float(s)
+
+dfn _bool_of(s: Str, def: Bool) -> Bool:
+    var v = strm.lower(strm.trim(s))
+    if v == "true" or v == "1" or v == "yes" or v == "on":
+        return true
+    if v == "false" or v == "0" or v == "no" or v == "off":
+        return false
+    return def
+
+dfn get_bool(c: Config, key: Str, def: Bool) -> Bool:
+    if not has(c, key):
+        return def
+    return _bool_of(get(c, key, ""), def)
+
+dfn _strip_comment(s: Str) -> Str:
+    var in_q = 0
+    var i = 0
+    while i < len(s):
+        var c = s[i]
+        if c == 34 or c == 39:
+            if in_q == 0:
+                in_q = c
+            elif in_q == c:
+                in_q = 0
+        elif c == 35 and in_q == 0:
+            return strm.trim(slice(s, 0, i))
+        i = i + 1
+    return strm.trim(s)
+
+dfn _unquote(s: Str) -> Str:
+    var t = strm.trim(s)
+    if len(t) >= 2:
+        var a = t[0]
+        var b = t[len(t) - 1]
+        if (a == 34 and b == 34) or (a == 39 and b == 39):
+            return slice(t, 1, len(t) - 1)
+    return t
+
+dfn _first_eq(s: Str) -> Int:
+    var i = 0
+    while i < len(s):
+        if s[i] == 61:
+            return i
+        i = i + 1
+    return 0 - 1
+
+dfn parse_dotenv(text: Str) -> Config:
+    var c = new()
+    var lines = strm.split(text, "\n")
+    var i = 0
+    while i < len(lines):
+        var line = strm.trim(lines[i])
+        if len(line) > 0 and line[0] != 35:
+            if strm.starts_with(line, "export "):
+                line = strm.trim(slice(line, 7, len(line)))
+            var eq = _first_eq(line)
+            if eq > 0:
+                var key = strm.trim(slice(line, 0, eq))
+                var val = strm.trim(slice(line, eq + 1, len(line)))
+                val = _strip_comment(val)
+                val = _unquote(val)
+                if len(key) > 0:
+                    set(c, key, val)
+        i = i + 1
+    return c
+
+dfn parse_toml(text: Str) -> Config:
+    var c = new()
+    var section = ""
+    var lines = strm.split(text, "\n")
+    var i = 0
+    while i < len(lines):
+        var line = strm.trim(lines[i])
+        if len(line) == 0 or line[0] == 35:
+            i = i + 1
+            continue
+        if line[0] == 91:
+            var end = strm.find(line, "]")
+            if end > 1:
+                section = strm.trim(slice(line, 1, end))
+            i = i + 1
+            continue
+        var eq = _first_eq(line)
+        if eq > 0:
+            var key = strm.trim(slice(line, 0, eq))
+            var val = _strip_comment(slice(line, eq + 1, len(line)))
+            val = _unquote(val)
+            if len(section) > 0:
+                key = section + "." + key
+            if len(key) > 0:
+                set(c, key, val)
+        i = i + 1
+    return c
+
+dfn load_dotenv(path: Str) -> Config:
+    if not file_exists(path):
+        return new()
+    return parse_dotenv(read_file(path))
+
+dfn load_toml(path: Str) -> Config:
+    if not file_exists(path):
+        return new()
+    return parse_toml(read_file(path))
+
+dfn keys(c: Config) -> [Str]:
+    return c.keys
+
+dfn size(c: Config) -> Int:
+    return len(c.keys)
+
+dfn merge(base: Config, over: Config) -> Config:
+    var out = new()
+    var i = 0
+    while i < len(base.keys):
+        set(out, base.keys[i], base.vals[i])
+        i = i + 1
+    i = 0
+    while i < len(over.keys):
+        set(out, over.keys[i], over.vals[i])
+        i = i + 1
+    return out
+
+dfn require(c: Config, key: Str) -> Str:
+    if not has(c, key):
+        panic("config: missing required key: " + key)
+    return get(c, key, "")

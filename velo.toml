@@ -1,0 +1,6 @@
+[package]
+name = "config"
+version = "0.1.0"
+description = "Configuration loader for .env and simple TOML files with typed getters."
+type = "lib"
+src = "src"

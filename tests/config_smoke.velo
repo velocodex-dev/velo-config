@@ -1,0 +1,29 @@
+import "../src/config.velo" as config
+
+dfn expect(ok: Bool, msg: Str) -> Unit:
+    if not ok:
+        panic(msg)
+    return
+
+let env = config.parse_dotenv("APP_NAME=\"Velocodex App\" # comment\nPORT=8080\nDEBUG=true\nexport TOKEN='abc#123'")
+expect(config.get(env, "APP_NAME", "") == "Velocodex App", "dotenv quoted")
+expect(config.get_int(env, "PORT", 0) == 8080, "dotenv int")
+expect(config.get_bool(env, "DEBUG", false), "dotenv bool")
+expect(config.get(env, "TOKEN", "") == "abc#123", "dotenv hash in quotes")
+
+let toml = config.parse_toml("# app config\nname = \"demo\"\nport = 9000\n[db]\nhost = \"localhost\"\nport = 5432\nssl = true")
+expect(config.get(toml, "name", "") == "demo", "toml top")
+expect(config.get_int(toml, "db.port", 0) == 5432, "toml section")
+expect(config.get_bool(toml, "db.ssl", false), "toml bool")
+expect(config.get(toml, "db.host", "") == "localhost", "toml host")
+
+let merged = config.merge(env, toml)
+expect(config.get_int(merged, "PORT", 0) == 8080, "merge base")
+expect(config.get(merged, "db.host", "") == "localhost", "merge over")
+
+let path = "build/tmp/config_test.toml"
+write_file(path, "[app]\nname = \"x\"\n")
+let f = config.load_toml(path)
+expect(config.get(f, "app.name", "") == "x", "load_toml")
+remove_file(path)
+println("config smoke: PASS")
