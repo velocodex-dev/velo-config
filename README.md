@@ -12,7 +12,7 @@ or:
 
 ```toml
 [dependencies]
-config = "github:ZFOURTYONE2716/velo-config"
+config = "github:velocodex-dev/velo-config"
 ```
 
 ## Usage
